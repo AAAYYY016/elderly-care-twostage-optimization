@@ -58,6 +58,7 @@ def setup_publication_style():
         'svg.fonttype': 'path',
         'figure.dpi': 150,
         'savefig.dpi': 300,
+        'pdf.fonttype': 42,
         'savefig.format': 'svg',
         'axes.edgecolor': '#374151',
         'axes.linewidth': 1.1,
@@ -815,6 +816,8 @@ def _save_svg_and_png(fig: plt.Figure, base_name: str, out_dir: str) -> Tuple[st
     os.makedirs(out_dir, exist_ok=True)
     svg_path = os.path.join(out_dir, f"{base_name}.svg")
     fig.savefig(svg_path, format='svg', bbox_inches='tight', facecolor='white')
+    pdf_name = 'Fig9.pdf' if 'Fig9' in svg_path else 'Fig10.pdf'
+    fig.savefig(os.path.join(out_dir, pdf_name), format='pdf', bbox_inches='tight', facecolor='white')
     return svg_path
 
 
@@ -932,7 +935,7 @@ def generate_manuscript_figures(
     ax1a.yaxis.set_major_formatter(FormatStrFormatter('%.2f'))
     ax1a.set_xlabel(r"Generation $t$")
     ax1a.set_ylabel(r"$\Delta \Psi(t)$ ($\times 10^{-5}$)")
-    ax1a.text(0.03, 0.95, rf"Baseline A: $F = {end_sat_abs['A']:.6f}$",
+    ax1a.text(0.03, 0.95, rf"Baseline A: $\Psi_{{\mathrm{{base}}}} = {end_sat_abs['A']:.6f}$",
               transform=ax1a.transAxes, ha='left', va='top', fontsize=10.2,
               color='#475569', fontweight='bold',
               bbox=dict(boxstyle='round,pad=0.20', facecolor='white', edgecolor='#CBD5E1', lw=0.7, alpha=0.92))
@@ -1073,7 +1076,7 @@ def generate_manuscript_figures(
 
     ax4.set_yscale('log')
     ax4.set_xlim(0, 260)
-    ax4.set_ylim(4e-3, 1.8e5)
+    ax4.set_ylim(4e-3, 3.8e5)
     ax4.set_xlabel(r"Generation $t$", fontsize=12.6, fontweight="bold")
     ax4.set_ylabel(r"Cross-island mean penalty $\bar{\lambda}(t)$ (log scale)", fontsize=12.6, fontweight="bold")
     ax4.spines['top'].set_visible(False)
@@ -1084,7 +1087,8 @@ def generate_manuscript_figures(
     ax4.spines['bottom'].set_color('#374151')
     ax4.grid(True, axis='y', linestyle='-', linewidth=0.75, color='#E5E7EB', alpha=0.9, zorder=0)
     ax4.set_axisbelow(True)
-    ax4.legend(loc='upper right', ncol=2, fontsize=9.8, columnspacing=0.9, frameon=False)
+    leg4 = ax4.legend(loc='upper right', ncol=2, fontsize=9.6, columnspacing=0.9, frameon=True, facecolor='white', edgecolor='#E2E8F0', framealpha=0.95)
+    leg4.set_zorder(10)
 
     saved_paths.append(_save_svg_and_png(fig4, "Fig10_Adaptive_Penalty_Evolution", out_dir))
     open_figs.append(fig4)

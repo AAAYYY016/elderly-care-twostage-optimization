@@ -48,6 +48,7 @@ plt.rcParams['axes.unicode_minus'] = False
 plt.rcParams['mathtext.fontset'] = 'stixsans'
 plt.rcParams['figure.dpi'] = 150
 plt.rcParams['savefig.dpi'] = 300
+plt.rcParams['pdf.fonttype'] = 42
 plt.rcParams['svg.fonttype'] = 'path'
 
 CUR_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
@@ -1528,6 +1529,7 @@ def _plot_dual_hit_figure(runs_map: Dict[str, List[Dict]], stats_list: List[Dict
 
     out_path = os.path.join(out_dir, fig_filename)
     fig.savefig(out_path, format="svg", bbox_inches="tight")
+    fig.savefig(os.path.join(os.path.dirname(out_path), "Fig6.pdf"), format="pdf", bbox_inches="tight")
     plt.close(fig)
     return out_path
 
