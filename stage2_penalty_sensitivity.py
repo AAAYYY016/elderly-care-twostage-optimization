@@ -20,7 +20,13 @@ CUR_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() 
 if CUR_DIR not in sys.path:
     sys.path.insert(0, CUR_DIR)
 
-import stage2_im_apga as m3
+try:
+    m3 = __import__("stage2_im_apga")
+except ModuleNotFoundError:
+    raise ModuleNotFoundError(
+        "Required module 'stage2_im_apga.py' not found in the current directory."
+    )
+
 
 CFG_BASE = m3.Config()
 ASSIGNMENT = m3.determine_coverage(CFG_BASE)
@@ -629,8 +635,8 @@ def plot_fig3_cv_convergence(runs_exp3: dict, max_iter: int, out_dir: str) -> st
     ax.set_yscale("log")
     ax.set_ylim(FLOOR, 14.0)
     ax.set_xlim(0, max_iter)
-    ax.set_xlabel("Generation $g$", fontsize=9.8)
-    ax.set_ylabel("Population mean $CV_{pop}(g)$  (log scale)", fontsize=9.8, labelpad=6)
+    ax.set_xlabel("Generation $t$", fontsize=9.8)
+    ax.set_ylabel("Population mean $CV_{\\mathrm{pop}}(t)$  (log scale)", fontsize=9.8, labelpad=6)
     ax.legend(loc="upper right", fontsize=8.4, ncol=1, framealpha=0.92, handlelength=2.0,
               borderpad=0.5, labelspacing=0.35)
 
@@ -681,8 +687,8 @@ def plot_fig4_feasibility_curve_and_heatmap(runs_exp3: dict, heatmap_mat: np.nda
 
     ax1.set_xlim(0, max_iter)
     ax1.set_ylim(-3, 103)
-    ax1.set_xlabel("Generation $g$", fontsize=9.8)
-    ax1.set_ylabel("Population feasibility $\\rho_{pop}(g)$ (%)", fontsize=9.8)
+    ax1.set_xlabel("Generation $t$", fontsize=9.8)
+    ax1.set_ylabel("Population feasibility $\\rho_{\\mathrm{pop}}(t)$ (%)", fontsize=9.8)
     ax1.set_title("a", fontsize=9.2, pad=5, color=SCI_INK, loc="left")
     _h, _l = ax1.get_legend_handles_labels()
     fig.legend(_h, _l, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.005), frameon=False,
@@ -791,6 +797,7 @@ def main():
     )
     print("\n[Fig 8(b) Terminal Population Feasibility Rate (%) Matrix]")
     print(df_hm.to_string())
+
 
     svg_out_dir = CUR_DIR
     svg_paths = [

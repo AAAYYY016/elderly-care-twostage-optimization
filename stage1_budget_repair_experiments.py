@@ -54,7 +54,7 @@ CUR_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() 
 if CUR_DIR not in sys.path:
     sys.path.insert(0, CUR_DIR)
 
-import stage1_abd_nsga2 as m2
+m2 = __import__("stage1_abd_nsga2")
 
 
 _ORIG_COMPUTE_RAW = m2.compute_raw_metrics
@@ -1435,13 +1435,13 @@ def _plot_dual_hit_figure(runs_map: Dict[str, List[Dict]], stats_list: List[Dict
         ax.set_axisbelow(True)
 
     ax_bar.bar(x, both_pcts, width=0.58, color="#2E5E8C", edgecolor="white", lw=0.8,
-               label=r"Dual ($P_1 \wedge P_2$)")
+               label=r"Dual ($\xi^{(1)} \wedge \xi^{(2)}$)")
     b1 = np.array(both_pcts)
     ax_bar.bar(x, p1_only_pcts, width=0.58, bottom=b1, color="#E3A857", edgecolor="white", lw=0.8,
-               label=r"$P_1$ only")
+               label=r"$\xi^{(1)}$ only")
     b2 = b1 + np.array(p1_only_pcts)
     ax_bar.bar(x, p2_only_pcts, width=0.58, bottom=b2, color="#9DBFA6", edgecolor="white", lw=0.8,
-               label=r"$P_2$ only")
+               label=r"$\xi^{(2)}$ only")
     b3 = b2 + np.array(p2_only_pcts)
     ax_bar.bar(x, neither_pcts, width=0.58, bottom=b3, color="#E5E7EB", edgecolor="#9CA3AF", lw=0.7,
                hatch="///", label="Neither")
@@ -1469,7 +1469,7 @@ def _plot_dual_hit_figure(runs_map: Dict[str, List[Dict]], stats_list: List[Dict
                   frameon=True, facecolor="#F8FAFC", edgecolor="#CBD5E1", framealpha=0.95,
                   handlelength=1.4, columnspacing=0.9, labelspacing=0.30)
     _style(ax_bar)
-    ax_bar.text(0.5, -0.265, r"(a) Dual-optimum hit rate ($P_1 \wedge P_2$)",
+    ax_bar.text(0.5, -0.265, r"(a) Dual-optimum hit rate ($\xi^{(1)} \wedge \xi^{(2)}$)",
                 transform=ax_bar.transAxes, ha="center", va="top", fontsize=12.8, fontweight="bold", color="#111827")
 
     rng_jit = np.random.default_rng(1024)

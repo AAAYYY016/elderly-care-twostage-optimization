@@ -95,21 +95,23 @@ FIXED_MAX_ITER: int = 250
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
 if CURRENT_DIR not in sys.path:
     sys.path.insert(0, CURRENT_DIR)
-import stage2_im_apga as gemin
-
-Config = gemin.Config
-determine_coverage = gemin.determine_coverage
-initialize_bounds = gemin.initialize_bounds
-COMM_LIST = gemin.COMMUNITIES
-ST_LOCS = gemin.STATION_LOCATIONS
-ST_SIZES = gemin.STATION_SIZES
-DISTANCE_MATRIX = gemin.DISTANCE_MATRIX
-ELDERLY_DATA = gemin.ELDERLY_DATA
-DEMAND_PER_CAPITA = gemin.DEMAND_PER_CAPITA
-STATION_PARAMS = gemin.STATION_PARAMS
-BASE_PRICE = gemin.BASE_PRICE
-DIRECT_COST = gemin.DIRECT_COST
-get_s1 = gemin.get_s1
+gemin = __import__("stage2_im_apga")
+if gemin is not None:
+    Config = gemin.Config
+    determine_coverage = gemin.determine_coverage
+    initialize_bounds = gemin.initialize_bounds
+    COMM_LIST = gemin.COMMUNITIES
+    ST_LOCS = gemin.STATION_LOCATIONS
+    ST_SIZES = gemin.STATION_SIZES
+    DISTANCE_MATRIX = gemin.DISTANCE_MATRIX
+    ELDERLY_DATA = gemin.ELDERLY_DATA
+    DEMAND_PER_CAPITA = gemin.DEMAND_PER_CAPITA
+    STATION_PARAMS = gemin.STATION_PARAMS
+    BASE_PRICE = gemin.BASE_PRICE
+    DIRECT_COST = gemin.DIRECT_COST
+    get_s1 = gemin.get_s1
+else:
+    raise ImportError("Please place stage2_im_apga.py in the same directory.")
 
 
 CFG_TEMPLATE = Config()
@@ -928,13 +930,13 @@ def generate_manuscript_figures(
     y1a_top = max(end_gain_vals['D'] * 1.55, late_gain_max * 1.25, 0.8)
     ax1a.set_ylim(-0.08 * y1a_top, y1a_top)
     ax1a.yaxis.set_major_formatter(FormatStrFormatter('%.2f'))
-    ax1a.set_xlabel(r"Generation $g$")
-    ax1a.set_ylabel(r"$\Delta F(g)$ ($\times 10^{-5}$)")
+    ax1a.set_xlabel(r"Generation $t$")
+    ax1a.set_ylabel(r"$\Delta \Psi(t)$ ($\times 10^{-5}$)")
     ax1a.text(0.03, 0.95, rf"Baseline A: $F = {end_sat_abs['A']:.6f}$",
               transform=ax1a.transAxes, ha='left', va='top', fontsize=10.2,
               color='#475569', fontweight='bold',
               bbox=dict(boxstyle='round,pad=0.20', facecolor='white', edgecolor='#CBD5E1', lw=0.7, alpha=0.92))
-    style_axis_nature(ax1a, "a", r"Satisfaction gain $\Delta F(g)$", y_title=-0.245)
+    style_axis_nature(ax1a, "a", r"Satisfaction gain $\Delta \Psi(t)$", y_title=-0.245)
     add_endpoint_callouts(ax1a, 250, [
         (end_gain_vals['D'], f"D: {end_gain_vals['D']:+.2f}", ABLATION_GROUPS['D']['color']),
         (end_gain_vals['B'], f"B: {end_gain_vals['B']:+.2f}", ABLATION_GROUPS['B']['color']),
@@ -950,9 +952,9 @@ def generate_manuscript_figures(
     ax1b.set_xlim(0, 336)
     ax1b.set_xticks([0, 50, 100, 150, 200, 250])
     ax1b.set_ylim(-2, 106)
-    ax1b.set_xlabel(r"Generation $g$")
-    ax1b.set_ylabel(r"$\rho_{\mathrm{pop}}(g)$ (%)")
-    style_axis_nature(ax1b, "b", r"Feasibility rate $\rho_{\mathrm{pop}}(g)$", y_title=-0.245)
+    ax1b.set_xlabel(r"Generation $t$")
+    ax1b.set_ylabel(r"$\rho_{\mathrm{pop}}(t)$ (%)")
+    style_axis_nature(ax1b, "b", r"Feasibility rate $\rho_{\mathrm{pop}}(t)$", y_title=-0.245)
     add_endpoint_callouts(ax1b, 250, [
         (end_feas_vals['B'], f"B: {end_feas_vals['B']:.2f}%", ABLATION_GROUPS['B']['color']),
         (end_feas_vals['A'], f"A: {end_feas_vals['A']:.2f}%", ABLATION_GROUPS['A']['color']),
@@ -965,9 +967,9 @@ def generate_manuscript_figures(
     ax1c.set_xlim(0, 342)
     ax1c.set_xticks([0, 50, 100, 150, 200, 250])
     ax1c.set_ylim(3e-9, 30.0)
-    ax1c.set_xlabel(r"Generation $g$")
-    ax1c.set_ylabel(r"Mean $\mathrm{CV}_{\mathrm{pop}}(g)$ (log)")
-    style_axis_nature(ax1c, "c", r"Constraint violation $\mathrm{CV}_{\mathrm{pop}}(g)$", y_title=-0.245)
+    ax1c.set_xlabel(r"Generation $t$")
+    ax1c.set_ylabel(r"Mean $\mathrm{CV}_{\mathrm{pop}}(t)$ (log)")
+    style_axis_nature(ax1c, "c", r"Constraint violation $\mathrm{CV}_{\mathrm{pop}}(t)$", y_title=-0.245)
     add_endpoint_callouts(ax1c, 250, [
         (end_cv_vals['C'], f"C: {end_cv_vals['C']:.2e}", ABLATION_GROUPS['C']['color']),
         (end_cv_vals['D'], f"D: {end_cv_vals['D']:.2e}", ABLATION_GROUPS['D']['color']),
@@ -1008,9 +1010,9 @@ def generate_manuscript_figures(
     ax1d.set_ylim(-1.2, n_seeds_total + 2.5)
     ax1d.set_xticks(np.arange(0, max_zoom_gen + 1, 2))
     ax1d.set_yticks([0, 5, 10, 15, 20, 25])
-    ax1d.set_xlabel(r"Generation $g$ (Gen 0–12)")
-    ax1d.set_ylabel(r"Feasible seeds $N_{\mathrm{valid}}(g)$ (/25)")
-    style_axis_nature(ax1d, "d", r"Cumulative feasible seeds $N_{\mathrm{valid}}(g)$", y_title=-0.245)
+    ax1d.set_xlabel(r"Generation $t$ (Gen 0–12)")
+    ax1d.set_ylabel(r"Feasible seeds $N_{\mathrm{valid}}(t)$ (/25)")
+    style_axis_nature(ax1d, "d", r"Cumulative feasible seeds $N_{\mathrm{valid}}(t)$", y_title=-0.245)
 
     fig1.legend(handles=shared_group_handles, loc='upper center', bbox_to_anchor=(0.52, 0.995),
                 ncol=4, frameon=False, fontsize=11.6, handlelength=2.2, columnspacing=1.2)
@@ -1072,8 +1074,8 @@ def generate_manuscript_figures(
     ax4.set_yscale('log')
     ax4.set_xlim(0, 260)
     ax4.set_ylim(4e-3, 1.8e5)
-    ax4.set_xlabel(r"Generation $g$", fontsize=12.6, fontweight="bold")
-    ax4.set_ylabel(r"Cross-island mean penalty $\bar{\lambda}(g)$ (log scale)", fontsize=12.6, fontweight="bold")
+    ax4.set_xlabel(r"Generation $t$", fontsize=12.6, fontweight="bold")
+    ax4.set_ylabel(r"Cross-island mean penalty $\bar{\lambda}(t)$ (log scale)", fontsize=12.6, fontweight="bold")
     ax4.spines['top'].set_visible(False)
     ax4.spines['right'].set_visible(False)
     ax4.spines['left'].set_linewidth(1.1)
