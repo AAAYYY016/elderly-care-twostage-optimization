@@ -426,6 +426,7 @@ def setup_sci_style():
         "svg.fonttype": "path",
         "figure.dpi": 130,
         "savefig.dpi": 300,
+        "pdf.fonttype": 42,
         "savefig.format": "svg",
         "figure.facecolor": "white",
         "savefig.facecolor": "white",
@@ -689,9 +690,11 @@ def plot_fig4_feasibility_curve_and_heatmap(runs_exp3: dict, heatmap_mat: np.nda
     ax1.set_ylim(-3, 103)
     ax1.set_xlabel("Generation $t$", fontsize=9.8)
     ax1.set_ylabel("Population feasibility $\\rho_{\\mathrm{pop}}(t)$ (%)", fontsize=9.8)
-    ax1.set_title("a", fontsize=9.2, pad=5, color=SCI_INK, loc="left")
+    ax1.text(0.5, -0.22, r"(a) Feasibility trajectories ($\lambda_0 = 0.05$)",
+             transform=ax1.transAxes, ha="center", va="top",
+             fontsize=10.2, fontweight="bold", color=SCI_INK)
     _h, _l = ax1.get_legend_handles_labels()
-    fig.legend(_h, _l, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.005), frameon=False,
+    fig.legend(_h, _l, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 0.995), frameon=False,
                fontsize=8.4, handlelength=2.0, columnspacing=2.0)
     _grid_y(ax1)
 
@@ -713,7 +716,9 @@ def plot_fig4_feasibility_curve_and_heatmap(runs_exp3: dict, heatmap_mat: np.nda
     }
     ax2.set_yticklabels([_label_map.get(m, m) for m in method_labels], fontsize=9.0)
     ax2.set_xlabel("Initial penalty $\\lambda_0$", fontsize=9.8)
-    ax2.set_title("b", fontsize=9.2, pad=5, color=SCI_INK, loc="left")
+    ax2.text(0.5, -0.22, "(b) Terminal feasibility sensitivity heatmap",
+             transform=ax2.transAxes, ha="center", va="top",
+             fontsize=10.2, fontweight="bold", color=SCI_INK)
     ax2.tick_params(top=False, right=False, length=0)
 
     for i in range(heatmap_mat.shape[0]):
@@ -730,7 +735,7 @@ def plot_fig4_feasibility_curve_and_heatmap(runs_exp3: dict, heatmap_mat: np.nda
     ax2.grid(which="minor", color="white", linewidth=1.0, linestyle="-")
     ax2.tick_params(which="minor", length=0)
 
-    fig.subplots_adjust(left=0.082, right=0.975, top=0.945, bottom=0.300, wspace=0.34)
+    fig.subplots_adjust(left=0.082, right=0.975, top=0.835, bottom=0.220, wspace=0.34)
     return save_and_prepare_svg(fig, out_dir, "Fig8_Feasibility_Sensitivity_Heatmap.svg")
 
 
