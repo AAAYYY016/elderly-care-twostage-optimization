@@ -56,7 +56,8 @@ class Config:
     LAMBDA_MAX: float = 5e3
     LAMBDA_ADJUST_PERIOD: int = 5
 
-    MAX_ITER: int = 800
+    MAX_ITER: int = 250
+    CV_FEAS_TOL: float = 1e-12
     STALL_MAX: int = 80
     PC: float = 0.90
     Pm: float = 0.30
@@ -219,7 +220,7 @@ def _get_static_arrays(assignment: Dict[str, str], cfg: Config):
             nppl = ELDERLY_DATA[c][et]
             th = DEMAND_PER_CAPITA[et] * nppl
             theory_paid[ci, ei] = th[:5]
-            theory_emerg_sum[ci, 0] += int(th[5])
+            theory_emerg_sum[ci, 0] += round(th[5])
             group_limit[ci, ei] = inc * cfg.CONSUME_RATIO[et] * nppl
 
     st_comm_mat = np.zeros((3, 10), dtype=float)
@@ -265,7 +266,7 @@ def compute_budget_demand(prices: np.ndarray, assignment: Dict[str, str], cfg: C
             else:
                 for j in PAID_IDX:
                     budget_demand[comm][j] += round(theory[j])
-            budget_demand[comm][EMERGENCY_IDX] += int(theory[EMERGENCY_IDX])
+            budget_demand[comm][EMERGENCY_IDX] += round(theory[EMERGENCY_IDX])
 
     return budget_demand
 
@@ -577,13 +578,13 @@ def evaluate_batch_fast(inds: List[Individual], assignment: Dict[str, str], cfg:
     sub = np.minimum(sub_raw, st_sub_caps[None, :])
     pr = (profit + sub - st_op_costs[None, :]) / st_op_costs[None, :]
     raw_cvs = np.sum(np.maximum(0.0, pr - cfg.PROFIT_RATE_LIMIT) + np.maximum(0.0, cfg.PROFIT_RATE_MIN - pr), axis=1)
-    cv_vals = raw_cvs / float(N_STATIONS)
+    cv_vals = np.where(raw_cvs / float(N_STATIONS) <= cfg.CV_FEAS_TOL, 0.0, raw_cvs / float(N_STATIONS))
 
     for i, ind in enumerate(inds):
         ind.obj_val = float(obj_vals[i])
         ind.raw_cv = float(raw_cvs[i])
         ind.cv_val = float(cv_vals[i])
-        ind.is_feasible = ind.cv_val < 1e-6
+        ind.is_feasible = ind.cv_val <= cfg.CV_FEAS_TOL
         ind.fitness = ind.obj_val if ind.is_feasible else (ind.obj_val + lam * ind.cv_val)
         ind.profit_rates = {STATION_LOCATIONS[s]: float(pr[i, s]) for s in range(N_STATIONS)}
         ind.comm_satisfaction = {COMMUNITIES[c]: float(comm_S[i, c]) for c in range(N_COMMUNITIES)}
@@ -599,13 +600,26 @@ def evaluate(ind: Individual, assignment: Dict[str, str], cfg: Config, lam: floa
 
 
 def dominates_in_island(ind1: Individual, ind2: Individual) -> bool:
-    if ind1.is_feasible and not ind2.is_feasible:
-        return True
-    if not ind1.is_feasible and ind2.is_feasible:
-        return False
-    if ind1.is_feasible and ind2.is_feasible:
-        return ind1.obj_val < ind2.obj_val
-    return ind1.fitness < ind2.fitness
+    if ind1.fitness != ind2.fitness:
+        return ind1.fitness < ind2.fitness
+    if ind1.cv_val != ind2.cv_val:
+        return ind1.cv_val < ind2.cv_val
+    return ind1.obj_val < ind2.obj_val
+
+
+def _select_top_n_with_feasible_elite(pool: List[Individual], n_keep: int) -> List[Individual]:
+    ordered = sorted(pool, key=lambda ind: (ind.fitness, ind.cv_val, ind.obj_val))
+    feas_pool = [ind for ind in pool if ind.is_feasible]
+    if not feas_pool:
+        return ordered[:n_keep]
+    best_elite = min(feas_pool, key=lambda ind: ind.obj_val)
+    kept = [best_elite]
+    for ind in ordered:
+        if ind is not best_elite:
+            kept.append(ind)
+            if len(kept) == n_keep:
+                break
+    return kept
 
 
 def tournament_selection(pop: List[Individual], k: int, tsize: int) -> List[Individual]:
@@ -678,9 +692,7 @@ def polynomial_mutation(offspring: List[Individual], bounds, Pm: float, eta: flo
 
 
 def elitism_selection(current: List[Individual], offspring: List[Individual], N: int) -> List[Individual]:
-    combined = current + offspring
-    combined.sort(key=lambda ind: (0 if ind.is_feasible else 1, ind.cv_val, ind.obj_val))
-    return combined[:N]
+    return _select_top_n_with_feasible_elite(current + offspring, N)
 
 
 def update_adaptive_penalty(island: Island, generation: int, cfg: Config):
@@ -688,7 +700,7 @@ def update_adaptive_penalty(island: Island, generation: int, cfg: Config):
     rho_k = feasible_count / len(island.population) if island.population else 0.0
     progress_term = 1.0 + cfg.GAMMA * (generation / float(cfg.MAX_ITER))
     exp_term = math.exp(cfg.BETA * (cfg.RHO_STAR - rho_k))
-    new_lambda = cfg.LAMBDA_0 * progress_term * exp_term
+    new_lambda = island.penalty_factor * progress_term * exp_term
     island.penalty_factor = float(np.clip(new_lambda, cfg.LAMBDA_MIN, cfg.LAMBDA_MAX))
 
     for ind in island.population:
@@ -699,11 +711,8 @@ def select_migrants(islands: List[Island], mr: float, N: int) -> Dict[int, List[
     n_mig = max(1, int(round(N * mr)))
     migrants = {}
     for k, island in enumerate(islands):
-        sorted_pop = sorted(
-            island.population,
-            key=lambda ind: (0 if ind.is_feasible else 1, ind.cv_val, ind.obj_val)
-        )
-        migrants[k] = [clone_individual(sorted_pop[i]) for i in range(n_mig)]
+        selected = _select_top_n_with_feasible_elite(island.population, n_mig)
+        migrants[k] = [clone_individual(ind) for ind in selected]
     return migrants
 
 
@@ -711,19 +720,7 @@ def receive_migrants(island: Island, migrants: List[Individual], N: int) -> List
     lam = island.penalty_factor
     for mig in migrants:
         mig.fitness = mig.obj_val if mig.is_feasible else (mig.obj_val + lam * mig.cv_val)
-    combined = island.population + migrants
-    combined.sort(key=lambda ind: (0 if ind.is_feasible else 1, ind.cv_val, ind.obj_val))
-    return combined[:N]
-
-
-def all_converged(islands: List[Island], tol: float) -> bool:
-    for island in islands:
-        if len(island.best_history) < 5:
-            return False
-        recent = island.best_history[-5:]
-        if max(recent) - min(recent) > tol:
-            return False
-    return True
+    return _select_top_n_with_feasible_elite(island.population + migrants, N)
 
 
 def multi_island_ga(cfg: Config, assignment: Dict[str, str]) -> Individual:
@@ -731,14 +728,31 @@ def multi_island_ga(cfg: Config, assignment: Dict[str, str]) -> Individual:
     np.random.seed(cfg.RANDOM_SEED)
 
     n_genes, bounds = initialize_bounds(cfg)
-    islands = [Island(cfg.N, cfg.LAMBDA_0, n_genes, bounds) for _ in range(cfg.K)]
+    xl = np.array([b[0] for b in bounds], dtype=float)
+    xu = np.array([b[1] for b in bounds], dtype=float)
+    span = xu - xl
 
+    # Identical initialization & RNG sequence to stage2_mechanism_ablation.py Group D
+    init_g = np.random.uniform(xl[None, :], xu[None, :], size=(cfg.K * cfg.N, n_genes))
+    islands = []
     for k in range(cfg.K):
-        evaluate_batch_fast(islands[k].population, assignment, cfg, islands[k].penalty_factor)
+        isl = Island.__new__(Island)
+        isl.penalty_factor = float(cfg.LAMBDA_0)
+        isl.best_history = []
+        s, e = k * cfg.N, (k + 1) * cfg.N
+        isl.population = [Individual(init_g[idx]) for idx in range(s, e)]
+        evaluate_batch_fast(isl.population, assignment, cfg, isl.penalty_factor)
+        islands.append(isl)
 
-    generation = 0
+    random.seed(cfg.RANDOM_SEED + 100)
+    np.random.seed(cfg.RANDOM_SEED + 100)
+
     global_best: Optional[Individual] = None
-    stall_count = 0
+    for isl in islands:
+        feas_inds = [ind for ind in isl.population if ind.is_feasible]
+        cand = min(feas_inds, key=lambda x: x.obj_val) if feas_inds else min(isl.population, key=lambda x: x.cv_val)
+        if global_best is None or            (cand.is_feasible and not global_best.is_feasible) or            (cand.is_feasible and global_best.is_feasible and cand.obj_val < global_best.obj_val - 1e-12) or            (not cand.is_feasible and not global_best.is_feasible and cand.cv_val < global_best.cv_val - 1e-12):
+            global_best = clone_individual(cand)
 
     print("=" * 72)
     print(f"IM-APGA started (seed={cfg.RANDOM_SEED})")
@@ -749,61 +763,94 @@ def multi_island_ga(cfg: Config, assignment: Dict[str, str]) -> Individual:
     print(f"  Community assignment: {assignment}")
     print("=" * 72)
 
-    while generation < cfg.MAX_ITER and stall_count < cfg.STALL_MAX:
+    for generation in range(1, cfg.MAX_ITER + 1):
         for k in range(cfg.K):
-            pop = islands[k].population
-            lam = islands[k].penalty_factor
+            isl = islands[k]
+            fit_arr = np.array([ind.fitness for ind in isl.population], dtype=float)
+            cand = np.random.randint(0, cfg.N, size=(cfg.N, cfg.TOURNAMENT_SIZE))
+            win_col = np.argmin(fit_arr[cand], axis=1)
+            winners = cand[np.arange(cfg.N), win_col]
+            parents_g = np.array([isl.population[w].genes for w in winners], dtype=float)
 
-            parents = tournament_selection(pop, cfg.N, cfg.TOURNAMENT_SIZE)
-            offspring = sbx_crossover(parents, cfg.SBX_ETA, bounds, cfg.PC)
-            offspring = polynomial_mutation(offspring, bounds, cfg.Pm, cfg.POLY_ETA)
-            evaluate_batch_fast(offspring, assignment, cfg, lam)
+            # Vectorized SBX + Polynomial Mutation (identical to stage2_mechanism_ablation.py)
+            half = cfg.N // 2
+            p1, p2 = parents_g[:half], parents_g[half:2 * half]
+            c1, c2 = p1.copy(), p2.copy()
+            do_cx = (np.random.rand(half, n_genes) < cfg.PC) & (np.abs(p1 - p2) > 1e-14)
+            cx_i, cx_j = np.nonzero(do_cx)
+            if cx_i.size > 0:
+                v1, v2 = p1[cx_i, cx_j], p2[cx_i, cx_j]
+                y1, y2 = np.minimum(v1, v2), np.maximum(v1, v2)
+                diff = y2 - y1
+                xl_j, xu_j = xl[cx_j], xu[cx_j]
+                u = np.random.rand(cx_i.size)
+                inv_e = 1.0 / (cfg.SBX_ETA + 1.0)
+                beta1 = 1.0 + 2.0 * (y1 - xl_j) / diff
+                alpha1 = 2.0 - np.power(beta1, -(cfg.SBX_ETA + 1.0))
+                bq1 = np.where(u <= 1.0 / alpha1, np.power(u * alpha1, inv_e),
+                               np.power(1.0 / np.maximum(2.0 - u * alpha1, 1e-14), inv_e))
+                c1[cx_i, cx_j] = np.clip(0.5 * ((y1 + y2) - bq1 * diff), xl_j, xu_j)
+                beta2 = 1.0 + 2.0 * (xu_j - y2) / diff
+                alpha2 = 2.0 - np.power(beta2, -(cfg.SBX_ETA + 1.0))
+                bq2 = np.where(u <= 1.0 / alpha2, np.power(u * alpha2, inv_e),
+                               np.power(1.0 / np.maximum(2.0 - u * alpha2, 1e-14), inv_e))
+                c2[cx_i, cx_j] = np.clip(0.5 * ((y1 + y2) + bq2 * diff), xl_j, xu_j)
 
-            islands[k].population = elitism_selection(pop, offspring, cfg.N)
+            off_g = np.vstack([c1, c2])
+            if cfg.N % 2 == 1:
+                off_g = np.vstack([off_g, parents_g[-1:]])
 
-            if generation % cfg.LAMBDA_ADJUST_PERIOD == 0:
-                update_adaptive_penalty(islands[k], generation, cfg)
+            do_mut = np.random.rand(cfg.N, n_genes) < cfg.Pm
+            m_i, m_j = np.nonzero(do_mut)
+            if m_i.size > 0:
+                x = off_g[m_i, m_j]
+                xl_j, xu_j, sp_j = xl[m_j], xu[m_j], span[m_j]
+                d1, d2 = (x - xl_j) / sp_j, (xu_j - x) / sp_j
+                um = np.random.rand(m_i.size)
+                mpow = 1.0 / (cfg.POLY_ETA + 1.0)
+                low_m = um <= 0.5
+                dq = np.empty(m_i.size, dtype=float)
+                if np.any(low_m):
+                    u_l = um[low_m]
+                    val1 = 2.0 * u_l + (1.0 - 2.0 * u_l) * np.power(np.maximum(1.0 - d1[low_m], 0.0), cfg.POLY_ETA + 1.0)
+                    dq[low_m] = np.power(np.maximum(val1, 0.0), mpow) - 1.0
+                high_m = ~low_m
+                if np.any(high_m):
+                    u_h = um[high_m]
+                    val2 = 2.0 * (1.0 - u_h) + (u_h - 0.5) * np.power(np.maximum(1.0 - d2[high_m], 0.0), cfg.POLY_ETA + 1.0)
+                    dq[high_m] = 1.0 - np.power(np.maximum(val2, 0.0), mpow)
+                off_g[m_i, m_j] = np.clip(x + dq * sp_j, xl_j, xu_j)
 
-        if generation % cfg.Gm == 0 and generation > 0:
+            offspring = [Individual(off_g[idx]) for idx in range(cfg.N)]
+            evaluate_batch_fast(offspring, assignment, cfg, isl.penalty_factor)
+            isl.population = elitism_selection(isl.population, offspring, cfg.N)
+
+        if generation % cfg.Gm == 0:
             migrants = select_migrants(islands, cfg.mr, cfg.N)
             for k in range(cfg.K):
                 incoming = migrants[(k - 1) % cfg.K]
                 islands[k].population = receive_migrants(islands[k], incoming, cfg.N)
 
+        for k in range(cfg.K):
+            if generation % cfg.LAMBDA_ADJUST_PERIOD == 0:
+                update_adaptive_penalty(islands[k], generation, cfg)
+
         improved = False
         for island in islands:
-            island_best = min(
-                island.population,
-                key=lambda ind: (0 if ind.is_feasible else 1, ind.cv_val, ind.obj_val)
-            )
+            feas_inds = [ind for ind in island.population if ind.is_feasible]
+            island_best = min(feas_inds, key=lambda x: x.obj_val) if feas_inds else min(island.population, key=lambda x: x.cv_val)
             island.best_history.append(island_best.obj_val)
-            if global_best is None:
+            if (island_best.is_feasible and not global_best.is_feasible) or                (island_best.is_feasible and global_best.is_feasible and island_best.obj_val < global_best.obj_val - 1e-12) or                (not island_best.is_feasible and not global_best.is_feasible and island_best.cv_val < global_best.cv_val - 1e-12):
                 improved = True
                 global_best = clone_individual(island_best)
-            else:
-                if (island_best.is_feasible and not global_best.is_feasible) or \
-                   (island_best.is_feasible and global_best.is_feasible and island_best.obj_val < global_best.obj_val - 1e-9) or \
-                   (not island_best.is_feasible and not global_best.is_feasible and island_best.cv_val < global_best.cv_val - 1e-9):
-                    improved = True
-                    global_best = clone_individual(island_best)
 
-        if improved:
-            stall_count = 0
-        else:
-            stall_count += 1
-
-        if generation % 30 == 0 or improved:
+        if generation % 50 == 0 or improved:
             g = global_best
             mark = "Feasible" if g.is_feasible else "Infeasible"
             print(f"Gen {generation:4d} | Satisfaction={-g.obj_val:.6f} | CV={g.cv_val:.6f} [{mark}] "
-                  f"| Island0 lambda={islands[0].penalty_factor:.2f} | Stall={stall_count}")
+                  f"| Island0 lambda={islands[0].penalty_factor:.4f}")
 
-        generation += 1
-        if generation > 150 and all_converged(islands, cfg.CONVERGE_TOL):
-            print(f"\n[Converged] All islands satisfied convergence criterion at generation {generation}.")
-            break
-
-    print(f"Evolution finished (final_gen={generation}, stall={stall_count})")
+    print(f"Evolution finished (final_gen={cfg.MAX_ITER})")
     if not global_best.is_feasible:
         print(f"[Warning] No strictly feasible solution found; min CV = {global_best.cv_val:.6e}")
     return global_best
