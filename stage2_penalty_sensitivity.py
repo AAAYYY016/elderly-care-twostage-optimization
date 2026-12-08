@@ -792,8 +792,7 @@ def main():
     print("\n[Fig 8(b) Terminal Population Feasibility Rate (%) Matrix]")
     print(df_hm.to_string())
 
-
-    svg_out_dir = os.path.join(CUR_DIR, "stage2_sci_figures_svg")
+    svg_out_dir = CUR_DIR
     svg_paths = [
         plot_fig3_cv_convergence(runs_exp3, MAX_ITER, svg_out_dir),
         plot_fig4_feasibility_curve_and_heatmap(
